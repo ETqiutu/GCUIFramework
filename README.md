@@ -30,7 +30,7 @@ GCUIFramework 是 **GameCrafter (GC)** 系列框架的一部分，该系列致�
 | 项目 | 描述 | 链接 |
 |:---:|:---|:---:|
 | 🖼️ **GCUIFramework** | 开源高性能 UGUI 框架 | [GitHub](https://github.com/ETqiutu/GCUIFramework) |
-| ⚙️ **GCRuntime** | 集成 GC 游戏框架 | [GitHub](https://github.com/ETqiutu/GCRuntime) |
+| ⚙️ **GCRuntime** | 集成 GC 游戏框架（开发中） | [GitHub](https://github.com/ETqiutu/GCRuntime) |
 | 🐛 **GCDebuger** | Unity 日志系统与调试工具，支持自定义颜色打印、多线程日志写入、FPS 监控等 | [GitHub](https://github.com/ETqiutu/GCDebuger) |
 
 > 💡 推荐搭配使用：**GCRuntime** 提供运行时核心能力，**GCDebuger** 提供调试与日志支持，**GCUIFramework** 负责 UI 层管理，三者协同构建完整的 GC 开发生态。
