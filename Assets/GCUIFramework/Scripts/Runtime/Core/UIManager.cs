@@ -1,10 +1,6 @@
-/*
-Title: GCUIFramework 一款的高性能UI框架
-Author: GameCrafter 游戏工匠
-Date: 2026/7/26
-Description: UIManager UI 窗口管理类，管理所有的UI窗口
-*/
+using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace GCUIFramework
@@ -36,17 +32,16 @@ namespace GCUIFramework
         private Transform uiRoot;
 
         /// <summary>
-        /// 状态下的所有的面板
+        /// 是否为单一遮罩
         /// </summary> 
-        /// <returns></returns>
-        private List<UIPanel> allPanels = new List<UIPanel>();
+        public bool IsSingleMask = false;
 
         /// <summary>
         /// 当前激活状态下的所有面板的列表
         /// </summary>
         /// <typeparam name="UIPanel"></typeparam>
         /// <returns></returns>
-        private List<UIPanel> visablePanels = new List<UIPanel>();
+        private Dictionary<string, UIPanel> visablePanelDic = new Dictionary<string, UIPanel>();
 
         /// <summary>
         /// 当前面板下所有的面板的字典
@@ -55,13 +50,6 @@ namespace GCUIFramework
         /// <typeparam name="UIPanel"></typeparam>
         /// <returns></returns>
         private Dictionary<string, UIPanel> panelDic = new Dictionary<string, UIPanel>();
-        
-        /// <summary>
-        /// 当前面板的队列，适用于我们的UI面板
-        /// </summary>
-        /// <typeparam name="UIPanel"></typeparam>
-        /// <returns></returns>
-        private Queue<UIPanel> panelStack = new Queue<UIPanel>();
         #endregion
 
         #region 初始化方法
@@ -73,12 +61,218 @@ namespace GCUIFramework
             uiCamera = GameObject.Find("UICamera").GetComponent<Camera>();
             uiRoot = GameObject.Find("UIRoot").transform;
         }
+
         #endregion
 
         #region 窗口管理
-        
-        
+        /// <summary>
+        /// 打开窗口
+        /// </summary>
+        /// <typeparam name="T"></typeparam> 
+        public T LoadPanel<T>(LoadType Type, string bundleName = "") where T : UIPanel, new()
+        {
+            string UIName = typeof(T).Name;
+            if (panelDic.ContainsKey(UIName) && visablePanelDic.ContainsKey(UIName))
+            {
+                Debug.Log("[GCUI]: 当前UI界面已经加载!");
+                return (T)panelDic[UIName];
+            }
+            if (panelDic.ContainsKey(UIName) && !visablePanelDic.ContainsKey(UIName))
+            {
+                ShowPanel<T>();
+                return (T)panelDic[UIName];
+            }
+            T panel = new T();
+            GameObject panelObject;
+            switch (Type)
+            {
+                case LoadType.Resources:
+                    panelObject = GameObject.Instantiate(LoadPrefabInResources<T>(), uiRoot);
+                    break;
+                case LoadType.HotPatch:
+                    panelObject = GameObject.Instantiate(LoadPrefabInStreamingAssetBundle<T>(bundleName), uiRoot);
+                    break;
+                case LoadType.Streaming:
+                    panelObject = GameObject.Instantiate(LoadPrefabInStreamingAssetBundle<T>(bundleName), uiRoot);
+                    break;
+                default:
+                    panelObject = null;
+                    break;
+            }
+            panel.Initialize(UIName, panelObject.transform);
+            panelDic.Add(UIName, panel);
+            panel.OnCreate();
+            panel.OnStart();
+            ShowPanel<T>();
+            return (T)panelDic[UIName];
+        }
 
+        /// <summary>
+        /// 移除面板，删除当前的面板
+        /// </summary>
+        /// <typeparam name="T"></typeparam> 
+        public void DestoryPanel<T>() where T : UIPanel
+        {
+            string UIName = typeof(T).Name;
+            if (!panelDic.ContainsKey(UIName))
+            {
+                Debug.LogError("[GCUI]: 当前面板不存在！");
+                return;
+            }
+            UIPanel panel = panelDic[UIName];
+            if (visablePanelDic.ContainsKey(UIName))
+                DisablePanel<T>();
+            GameObject.Destroy(panel.gameObject);
+            panel.OnDestory();
+            Debug.Log("[GCUI]: 面板卸载成功!");
+            return;
+        }
+
+        /// <summary>
+        /// 展示窗口
+        /// </summary>
+        /// <typeparam name="T"></typeparam> 
+        public void ShowPanel<T>() where T : UIPanel
+        {
+            string UIName = typeof(T).Name;
+            if (panelDic.ContainsKey(UIName) && !visablePanelDic.ContainsKey(UIName))
+            {
+                UIPanel panel = panelDic[UIName];
+                panel.SetVisable(true);
+                foreach (var visable_panel in visablePanelDic)
+                {
+                    visable_panel.Value.Canvas.sortingOrder = 0;
+                    if (IsSingleMask)
+                        visable_panel.Value.Mask.alpha = 0;
+                }
+                panel.Canvas.sortingOrder = 1;
+                panel.Mask.alpha = 0.6f;
+                visablePanelDic.Add(UIName, panel);
+                Debug.Log("[GCUI]: 面板已经展示!");    
+            }
+            else
+            {
+                Debug.LogError("[GCUI]: 当前,面板未加载");
+                return;
+            }
+        }
+
+        /// <summary>
+        /// 隐藏面板
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        public void DisablePanel<T>() where T : UIPanel
+        {
+            string UIName = typeof(T).Name;
+            if (panelDic.ContainsKey(UIName) && visablePanelDic.ContainsKey(UIName))
+            {
+                UIPanel panel = visablePanelDic[UIName];
+                panel.SetVisable(false);
+                visablePanelDic.Remove(UIName);
+                Debug.Log("[GCUI]: 面板已经隐藏!");    
+            }
+            else
+            {
+                Debug.LogError("[GCUI]: 当前面板未加载或者已经为Disable");
+                return;
+            }
+        }
+        #endregion
+
+        #region 预制体加载
+        /// <summary>
+        /// 使用Unity Resources API加载预制体
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <returns></returns> 
+        public GameObject LoadPrefabInResources<T>() where T : UIPanel
+        {
+            Type type = typeof(T);
+            GameObject panel = Resources.Load<GameObject>($"UIPanels/{type.Name}");
+            return panel;
+        }
+
+        /// <summary>
+        /// 使用AssetBundle API加载预制体
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="bundleName"></param>
+        /// <returns></returns> 
+        public GameObject LoadPrefabInLocalAssetBundle<T>(string bundleName) where T : UIPanel
+        {
+            Type type = typeof(T);
+            string assetName = type.Name;     
+            
+            string bundlePath = Path.Combine(Application.persistentDataPath, bundleName);
+            
+            AssetBundle bundle = null;
+            foreach (var loadedBundle in AssetBundle.GetAllLoadedAssetBundles())
+            {
+                if (loadedBundle.name == bundleName)
+                {
+                    bundle = loadedBundle;
+                    break;
+                }
+            }
+            if (bundle == null)
+            {
+                bundle = AssetBundle.LoadFromFile(bundlePath);
+                if (bundle == null)
+                {
+                    Debug.LogError($"[GCUI]: 加载AssetBundle失败: {bundlePath}");
+                    return null;
+                }
+            }
+            
+            GameObject panel = bundle.LoadAsset<GameObject>(assetName);
+            if (panel == null)
+            {
+                Debug.LogError($"[GCUI]: 从Bundle加载预制体失败: {assetName}");
+            }
+            
+            return panel;
+        }
+
+        /// <summary>
+        /// 使用StraamingAsset的路径并且使用AssetBundle的方式加载UI预制体
+        /// </summary>
+        /// <param name="bundleName"></param>
+        /// <typeparam name="T"></typeparam>
+        /// <returns></returns>
+        public GameObject LoadPrefabInStreamingAssetBundle<T>(string bundleName) where T : UIPanel
+        {
+            Type type = typeof(T);
+            string assetName = type.Name;     
+            
+            string bundlePath = Path.Combine(Application.streamingAssetsPath, bundleName);
+            
+            AssetBundle bundle = null;
+            foreach (var loadedBundle in AssetBundle.GetAllLoadedAssetBundles())
+            {
+                if (loadedBundle.name == bundleName)
+                {
+                    bundle = loadedBundle;
+                    break;
+                }
+            }
+            if (bundle == null)
+            {
+                bundle = AssetBundle.LoadFromFile(bundlePath);
+                if (bundle == null)
+                {
+                    Debug.LogError($"[GCUI]: 加载AssetBundle失败: {bundlePath}");
+                    return null;
+                }
+            }
+            
+            GameObject panel = bundle.LoadAsset<GameObject>(assetName);
+            if (panel == null)
+            {
+                Debug.LogError($"[GCUI]: 从Bundle加载预制体失败: {assetName}");
+            }
+            
+            return panel;
+        }
         #endregion
     }
 }

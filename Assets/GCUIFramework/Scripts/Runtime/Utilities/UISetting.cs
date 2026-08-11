@@ -1,14 +1,11 @@
-/*
-Title: GCUIFramework 一款的高性能UI框架
-Author: GameCrafter 游戏工匠
-Date: 2026/7/26
-Description: UISetting UI 窗口的工具脚本用于设置所有UI相关组建的Visable的功能
-*/
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace GCUIFramework
 {
+    /// <summary>
+    /// UI 扩展方法
+    /// </summary> 
     public static class UISetting
     {
         public static void SetVisable(this GameObject gameObject, bool visable)

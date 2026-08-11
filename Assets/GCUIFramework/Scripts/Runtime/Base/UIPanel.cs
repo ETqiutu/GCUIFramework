@@ -1,9 +1,4 @@
-/*
-Title: GCUIFramework 一款的高性能UI框架
-Author: GameCrafter 游戏工匠
-Date: 2026/7/26
-Description: UIPanel UI 窗口的基类用于处理所有的基本逻辑
-*/
+using System;
 using UnityEngine;
 
 namespace GCUIFramework
@@ -22,6 +17,12 @@ namespace GCUIFramework
         /// </summary>
         /// <value></value>
         public bool IsVisable { get; set; }
+
+        /// <summary>
+        /// 面板Canvas
+        /// </summary>
+        /// <value></value>
+        public Canvas Canvas { get; set; }
         
         /// <summary>
         /// 管理内容的Canvas
@@ -52,6 +53,18 @@ namespace GCUIFramework
         /// </summary>
         /// <value></value>
         public GameObject gameObject { get; set; }
+
+        /// <summary>
+        /// 是否启用遮罩
+        /// </summary> 
+        /// <value></value>
+        public bool EnableMask { get; set; }
+
+        /// <summary>
+        /// 播放动画回调
+        /// </summary> 
+        public Action<bool> ShowAnimComplete;
+
         #endregion
 
         #region 工具类
@@ -63,11 +76,13 @@ namespace GCUIFramework
         public void Initialize(string Name, Transform transform)
         {
             this.transform = transform;
+            Canvas = transform.GetComponent<Canvas>();
             gameObject = transform.gameObject;
             this.Name = Name;
             Mask = transform.Find("Mask").GetComponent<CanvasGroup>();
             Content = transform.Find("Content").transform;
             ContentCanvas = transform.Find("Content").GetComponent<CanvasGroup>();
+            ShowAnimComplete += GameObjectSetVisable;
         }
 
         /// <summary>
@@ -76,9 +91,11 @@ namespace GCUIFramework
         /// <param name="isVisable"></param>
         public void SetVisable(bool isVisable)
         {
+            Mask.gameObject.SetVisable(EnableMask);
             IsVisable = isVisable;
-            gameObject.SetVisable(isVisable);
-            OnHide();
+            ShowAnim(isVisable);
+            if (isVisable) OnShow();
+            else OnHide();
         }
         #endregion
 
@@ -106,12 +123,29 @@ namespace GCUIFramework
         /// <summary>
         /// 销毁时调用
         /// </summary>
-        public virtual void OnDestory() {}
+        public virtual void OnDestory()
+        {
+            ShowAnimComplete -= GameObjectSetVisable;
+        }
         
         /// <summary>
         /// 隐藏窗口时调用
         /// </summary>
         public virtual void OnHide() {}
+
+        /// <summary>
+        /// 动画播放 如要重写动画逻辑请当动画播放完成后调用回调，并删除base.ShowAnim()
+        /// </summary>
+        /// <param name="visable"></param> 
+        public virtual void ShowAnim(bool visable)
+        {
+            ShowAnimComplete?.Invoke(visable);
+        }
+        #endregion
+
+        #region 内部方法
+        private void GameObjectSetVisable(bool visable) => gameObject.SetActive(visable);
+
         #endregion
     }
 }
